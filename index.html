@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Coin Rush Arena</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ffd166'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #121b30;
+    --line: #22304d;
+    --text: #e8eefc;
+    --muted: #8fa3c8;
+    --accent: #ffd166;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    background: radial-gradient(900px 500px at 50% -10%, #1b2a4d, var(--bg));
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 12px 28px;
+  }
+  header { width: min(1120px, 100%); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: clamp(20px, 3vw, 30px); letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; }
+  .badge { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .badge b { color: var(--text); }
+  main { width: min(1120px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.28); }
+  .arena-wrap { position: relative; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #0a1020; image-rendering: auto; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .side h2 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 7px 4px; border-bottom: 1px dashed var(--line); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 700; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 0; }
+  .legend { font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .legend b { color: var(--text); }
+  .score-box { text-align: center; }
+  .score-box .num { font-size: 40px; font-weight: 800; color: var(--accent); line-height: 1.1; }
+  .score-box .lbl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; }
+  .controls { display: flex; justify-content: center; margin-top: 12px; }
+  .pad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(2, 46px); gap: 6px; }
+  .pad button { background: #1b2945; border: 1px solid var(--line); color: var(--text); border-radius: 9px; font-size: 19px; cursor: pointer; touch-action: none; }
+  .pad button:active { background: #2c3f66; }
+  .pad .up { grid-column: 2; }
+  .pad .left { grid-column: 1; grid-row: 2; }
+  .pad .down { grid-column: 2; grid-row: 2; }
+  .pad .right { grid-column: 3; grid-row: 2; }
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; background: rgba(7, 12, 24, .86); border-radius: 8px; z-index: 2; text-align: center; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 { margin: 0; font-size: 26px; }
+  .overlay p { margin: 0; color: var(--muted); font-size: 13px; max-width: 420px; }
+  input { padding: 11px 14px; width: min(280px, 80vw); border-radius: 9px; border: 1px solid var(--line); background: #0d1528; color: var(--text); font-size: 15px; outline: none; }
+  input:focus { border-color: var(--accent); }
+  .btn { padding: 11px 26px; border: 0; border-radius: 9px; background: var(--accent); color: #201700; font-weight: 800; font-size: 15px; cursor: pointer; }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  #status { position: absolute; top: 10px; right: 12px; font-size: 12px; color: var(--muted); }
+  .footer { color: var(--muted); font-size: 12px; text-align: center; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } .side { flex-direction: row; } .side > .card { flex: 1; } }
+  @media (max-width: 560px) { .side { flex-direction: column; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Coin <span>Rush</span> Arena</h1>
+  <div class="sub">Chytej mince, vyhýbej se hráčům (nebo jim kradni body)</div>
+  <div class="badge">Online: <b id="online">0</b></div>
+</header>
+
+<main>
+  <div class="card arena-wrap">
+    <div id="status">Připojuji…</div>
+    <canvas id="arena" width="800" height="480"></canvas>
+    <div id="overlay" class="overlay">
+      <h2>Vstup do arény</h2>
+      <p>WASD / šipky nebo tlačítka níže. Zlatá mince = 10 bodů, hráč na tvém políčku ztrácí 1 bod.</p>
+      <input id="nick" maxlength="16" placeholder="Tvá přezdívka" autocomplete="nickname">
+      <button id="joinBtn" class="btn">Hrát</button>
+    </div>
+  </div>
+
+  <aside class="side">
+    <div class="card score-box">
+      <div class="lbl">Tvoje skóre</div>
+      <div class="num" id="myScore">0</div>
+      <div class="controls">
+        <div class="pad">
+          <button class="up" data-dx="0" data-dy="-1">▲</button>
+          <button class="left" data-dx="-1" data-dy="0">◀</button>
+          <button class="down" data-dx="0" data-dy="1">▼</button>
+          <button class="right" data-dx="1" data-dy="0">▶</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Leaderboard</h2>
+      <table><tbody id="board"><tr><td>Nikdo ještě nehrál</td><td>0</td></tr></tbody></table>
+    </div>
+    <div class="card legend">
+      <div><span class="dot" style="background:#ffd166"></span><b>Mince</b> = 1–3 body</div>
+      <div><span class="dot" style="background:#fff4a8;box-shadow:0 0 8px #ffd166"></span><b>Zlatá mince</b> = 10 bodů</div>
+      <div><span class="dot" style="background:#ff5d73"></span><b>Hráči</b> se označení svým jménem</div>
+    </div>
+  </aside>
+</main>
+
+<div class="footer">Coin Rush Arena · Flask + SSE · běží na portu 5000</div>
+
+<script>
+const canvas = document.getElementById('arena');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const statusEl = document.getElementById('status');
+const nickInput = document.getElementById('nick');
+const joinBtn = document.getElementById('joinBtn');
+
+let token = localStorage.getItem('cr-token') || '';
+let state = null;
+let source = null;
+let lastMove = 0;
+const held = new Set();
+
+nickInput.value = localStorage.getItem('cr-nick') || '';
+
+function setStatus(text) { statusEl.textContent = text; }
+
+async function join() {
+  const name = nickInput.value.trim() || 'Hrac';
+  localStorage.setItem('cr-nick', name);
+  joinBtn.disabled = true;
+  setStatus('Připojuji…');
+  try {
+    const res = await fetch('/api/join', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name})
+    });
+    if (!res.ok) throw new Error('join failed');
+    const data = await res.json();
+    token = data.token;
+    localStorage.setItem('cr-token', token);
+    overlay.classList.add('hidden');
+    listen();
+  } catch (e) {
+    setStatus('Server není dostupný, zkus to znovu');
+    joinBtn.disabled = false;
+  }
+}
+
+function listen() {
+  if (source) source.close();
+  source = new EventSource('/api/events?token=' + encodeURIComponent(token));
+  source.onmessage = (ev) => {
+    try { state = JSON.parse(ev.data); render(); setStatus(''); }
+    catch (e) { setStatus('Chyba dat'); }
+  };
+  source.onerror = async () => {
+    setStatus('Spojení přerušeno, zkouším znovu…');
+    try {
+      const res = await fetch('/api/state?token=' + encodeURIComponent(token));
+      if (res.status === 401) {
+        source.close(); source = null; token = '';
+        localStorage.removeItem('cr-token');
+        overlay.classList.remove('hidden');
+        setStatus('Relace vypršela, zadej jméno znovu');
+        joinBtn.disabled = false;
+      }
+    } catch (e) { /* EventSource se sam znovu pripoji */ }
+  };
+}
+
+function move(dx, dy) {
+  if (!token || Date.now() - lastMove < 85) return;
+  lastMove = Date.now();
+  fetch('/api/move', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({token, dx, dy})
+  }).catch(() => {});
+}
+
+const keyMap = {
+  ArrowUp: [0,-1], ArrowDown: [0,1], ArrowLeft: [-1,0], ArrowRight: [1,0],
+  w: [0,-1], s: [0,1], a: [-1,0], d: [1,0],
+  W: [0,-1], S: [0,1], A: [-1,0], D: [1,0]
+};
+document.addEventListener('keydown', e => {
+  const dir = keyMap[e.key];
+  if (!dir || !token) return;
+  e.preventDefault();
+  held.add(e.key);
+  move(dir[0], dir[1]);
+});
+document.addEventListener('keyup', e => held.delete(e.key));
+window.addEventListener('blur', () => held.clear());
+setInterval(() => {
+  if (!held.size || !token) return;
+  const last = [...held].pop();
+  const dir = keyMap[last];
+  if (dir) move(dir[0], dir[1]);
+}, 110);
+
+document.querySelectorAll('.pad button').forEach(btn => {
+  const dx = Number(btn.dataset.dx), dy = Number(btn.dataset.dy);
+  const start = (e) => { e.preventDefault(); move(dx, dy); };
+  btn.addEventListener('pointerdown', start);
+  btn.addEventListener('click', start);
+});
+
+joinBtn.addEventListener('click', join);
+nickInput.addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+
+function render() {
+  if (!state) return;
+  const cell = 20, w = state.w * cell, h = state.h * cell;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+
+  ctx.fillStyle = '#0a1020';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(120,150,210,.09)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 0; x <= state.w; x++) { ctx.moveTo(x*cell+.5, 0); ctx.lineTo(x*cell+.5, h); }
+  for (let y = 0; y <= state.h; y++) { ctx.moveTo(0, y*cell+.5); ctx.lineTo(w, y*cell+.5); }
+  ctx.stroke();
+
+  for (const c of state.coins) {
+    const cx = c.x*cell + cell/2, cy = c.y*cell + cell/2;
+    ctx.beginPath(); ctx.arc(cx, cy, 3.6, 0, Math.PI*2);
+    ctx.fillStyle = c.v === 3 ? '#ffe9a3' : '#ffd166';
+    ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 8; ctx.fill(); ctx.shadowBlur = 0;
+  }
+
+  if (state.golden) {
+    const g = state.golden;
+    const cx = g.x*cell + cell/2, cy = g.y*cell + cell/2;
+    const pulse = 6 + Math.sin(Date.now()/180) * 1.6;
+    ctx.beginPath(); ctx.arc(cx, cy, pulse, 0, Math.PI*2);
+    ctx.fillStyle = '#fff3b0'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 22;
+    ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#201700'; ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('10', cx, cy);
+  }
+
+  for (const p of state.players) {
+    const cx = p.x*cell + cell/2, cy = p.y*cell + cell/2;
+    const mine = p.id === state.you;
+    ctx.beginPath(); ctx.arc(cx, cy, mine ? 7.5 : 6.5, 0, Math.PI*2);
+    ctx.fillStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = mine ? 16 : 8;
+    ctx.fill(); ctx.shadowBlur = 0;
+    if (mine) {
+      ctx.beginPath(); ctx.arc(cx, cy, 10.5, 0, Math.PI*2);
+      ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    ctx.font = '11px ui-sans-serif, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3; ctx.strokeStyle = '#0a1020';
+    ctx.strokeText(p.name, cx, cy - 10); ctx.fillStyle = '#e8eefc'; ctx.fillText(p.name, cx, cy - 10);
+    if (p.effect) {
+      ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#ffd166';
+      ctx.fillText(p.effect, cx, cy - 25);
+    }
+  }
+
+  document.getElementById('online').textContent = state.players.length;
+  const me = state.players.find(p => p.id === state.you);
+  document.getElementById('myScore').textContent = me ? me.score : 0;
+  document.getElementById('board').innerHTML = state.leaderboard.length
+    ? state.leaderboard.map((p, i) => `<tr><td>${i+1}. <span class="dot" style="background:${playerColor(p.id)}"></span>${escapeHtml(p.name)}</td><td>${p.score}</td></tr>`).join('')
+    : '<tr><td>Nikdo ještě nehrál</td><td>0</td></tr>';
+}
+
+function playerColor(id) {
+  const p = state.players.find(x => x.id === id);
+  return p ? p.color : '#8fa3c8';
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+if (token) { overlay.classList.add('hidden'); setStatus('Připojuji…'); listen(); }
+</script>
+</body>
+</html>
